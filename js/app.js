@@ -799,13 +799,16 @@ function viewGuide() {
       <li><b>ショートカット</b> アプリ → 右上の <span class="kbd">＋</span> → 名前を <b>${name}</b> にします。</li>
       <li>アクション <span class="kbd">ヘルスケアサンプルを検索</span> を追加し、種類 <b>歩数</b>・開始日 <b>今日</b> に設定。</li>
       <li>続けて <span class="kbd">統計を計算</span>（<b>合計</b>）を追加し、<span class="kbd">変数を設定</span> で名前を「歩数」に。</li>
-      <li>同じ手順で <b>アクティブエネルギー</b> →「消費」、<b>エクササイズ時間</b> →「運動」を作ります。</li>
+      <li><b>同じショートカットの下に続けて</b>、同じ手順で <b>アクティブエネルギー</b> →「消費」、<b>エクササイズ時間</b> →「運動」を追加します（新しいショートカットは作りません）。</li>
       <li><span class="kbd">テキスト</span> を追加し、次のように入力（[ ] は変数を挿入）：
         <span class="code">steps=[歩数];kcal=[消費];exmin=[運動]</span></li>
       <li><span class="kbd">クリップボードにコピー</span> を追加して完成。</li>
       <li>使うとき：活動報告の <b>「ショートカットで取り込む」</b> → 実行後、左上の <span class="kbd">◀ つづける</span> で戻り → <b>「📋 貼り付け」</b>。</li>
     </ol>
-    <p class="note" style="margin-top:12px">iPhoneのバージョンにより、アクション名の表記が少し違う場合があります。</p>
+    <p class="note" style="margin-top:12px">初回は次の2つの許可が必要です。<br>
+      ・ヘルスケアApp → 右上のアイコン → App → ショートカット → 歩数・アクティブエネルギー・エクササイズ時間をオン<br>
+      ・設定 → アプリ → ショートカット → 詳細 →「大量のデータの共有を許可」をオン<br>
+      iPhoneのバージョンにより、アクション名の表記が少し違う場合があります。</p>
   </section>
 
   <section class="card">
@@ -929,16 +932,36 @@ function saveReport(k, rest) {
 }
 
 function parseWatch(txt) {
-  const get = key => {
-    const m = String(txt).match(new RegExp(key + '\\s*[=:：]\\s*([\\d.,]+)'));
-    return m ? Math.round(parseFloat(m[1].replace(/,/g, ''))) : null;
+  // 全角の英数字・記号（ｓｔｅｐｓ＝１２３ など）を半角にそろえる
+  const s = String(txt || '').normalize('NFKC').toLowerCase();
+  const num = v => Math.round(parseFloat(v.replace(/,/g, '')));
+  const get = keys => {
+    for (const key of keys) {
+      const m = s.match(new RegExp(key + '[^\\d\\n;]{0,6}?([\\d][\\d,]*(?:\\.\\d+)?)'));
+      if (m) return num(m[1]);
+    }
+    return null;
   };
-  return { steps: get('steps'), kcal: get('kcal'), exmin: get('exmin') };
+  const w = { steps: get(['steps', '歩数']), kcal: get(['kcal', '消費', 'エネルギー']), exmin: get(['exmin', '運動', 'エクササイズ']) };
+  // 名前がなくても、数字が3つ並んでいれば「歩数・消費・運動」の順とみなす
+  if (w.steps === null && w.kcal === null && w.exmin === null) {
+    const nums = (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map(num);
+    if (nums.length >= 3) { w.steps = nums[0]; w.kcal = nums[1]; w.exmin = nums[2]; }
+  }
+  return w;
 }
 function applyWatch(txt) {
   const w = parseWatch(txt);
   if (w.steps === null && w.kcal === null && w.exmin === null) {
-    toast('取り込める数値が見つかりませんでした');
+    const shown = String(txt || '').trim().slice(0, 120);
+    openSheet(`
+      <div class="big-icon">🔍</div>
+      <h2>数値が見つかりませんでした</h2>
+      <p class="lead">貼り付けられた内容は次のとおりです。</p>
+      <div class="code" style="margin-bottom:16px">${shown ? esc(shown) : '（空っぽでした）'}</div>
+      <p class="muted small" style="margin-bottom:16px">「steps=8123;kcal=412;exmin=46」のような形になっていれば取り込めます。
+        空っぽの場合は、ショートカットの最後に「クリップボードにコピー」があるか確認してください。</p>
+      <button class="btn" data-act="close-sheet">閉じる</button>`);
     return;
   }
   if (w.steps !== null) $('#r-steps').value = w.steps;
@@ -1085,6 +1108,7 @@ document.addEventListener('click', ev => {
       }
       break;
     case 'close-go': closeSheet(); go(el.dataset.to); render(); break;
+    case 'close-sheet': closeSheet(); break;
   }
 });
 document.addEventListener('change', ev => {
