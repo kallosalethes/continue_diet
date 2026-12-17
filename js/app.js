@@ -5,7 +5,7 @@
 'use strict';
 
 const STORE_KEY = 'tsuzukeru.v1';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const DEFAULT_SHORTCUT = 'ダイエット記録取込';
 
 /* ---------- 日付ユーティリティ（YYYY-MM-DD 文字列で扱う） ---------- */
